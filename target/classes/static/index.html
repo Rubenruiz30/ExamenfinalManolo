@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Manolo Project DAM1</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 30px; background: #f4f4f4; }
+        section { background: white; padding: 20px; margin-bottom: 20px; border-radius: 8px; }
+        input, select, button { margin: 5px; padding: 8px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+        th { background: #eaeaea; }
+        .ok { color: green; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+
+<h1>Proyecto Final - Gestión de productos</h1>
+
+<section>
+    <h2>Login</h2>
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Contraseña">
+    <button onclick="login()">Iniciar sesión</button>
+    <button onclick="logout()">Cerrar sesión</button>
+    <p id="loginMensaje"></p>
+</section>
+
+<section>
+    <h2>Registrar usuario</h2>
+    <input id="regNombre" placeholder="Nombre">
+    <input id="regEmail" type="email" placeholder="Email">
+    <input id="regPassword" type="password" placeholder="Contraseña">
+    <input id="regTelefono" placeholder="Teléfono">
+    <input id="regDireccion" placeholder="Dirección">
+    <select id="regRol">
+        <option value="USER">USER</option>
+        <option value="ADMIN">ADMIN</option>
+    </select>
+    <button onclick="registrar()">Registrar</button>
+    <p id="registroMensaje"></p>
+</section>
+
+<section>
+    <h2>Crear producto</h2>
+    <input id="nombreProducto" placeholder="Nombre">
+    <input id="descripcionProducto" placeholder="Descripción">
+    <input id="precioProducto" type="number" placeholder="Precio">
+    <input id="stockProducto" type="number" placeholder="Stock">
+    <input id="categoriaProducto" placeholder="Categoría">
+    <button onclick="crearProducto()">Crear producto</button>
+    <p id="productoMensaje"></p>
+</section>
+
+<section>
+    <h2>Filtros</h2>
+    <input id="filtroCategoria" placeholder="Categoría">
+    <input id="filtroMinPrecio" type="number" placeholder="Precio mínimo">
+    <input id="filtroMaxPrecio" type="number" placeholder="Precio máximo">
+    <input id="filtroSearch" placeholder="Buscar texto">
+    <select id="filtroStock">
+        <option value="">Todos</option>
+        <option value="true">Solo con stock</option>
+    </select>
+    <select id="ordenarPor">
+        <option value="">Sin ordenar</option>
+        <option value="nombre">Nombre</option>
+        <option value="precio">Precio</option>
+        <option value="stock">Stock</option>
+    </select>
+    <select id="direccion">
+        <option value="asc">Ascendente</option>
+        <option value="desc">Descendente</option>
+    </select>
+    <button onclick="cargarProductos()">Buscar</button>
+</section>
+
+<section>
+    <h2>Productos</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>Descripción</th>
+                <th>Precio</th>
+                <th>Stock</th>
+                <th>Categoría</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody id="tablaProductos"></tbody>
+    </table>
+</section>
+
+<script>
+    const API = "http://localhost:8080/api";
+    let token = localStorage.getItem("token") || "";
+
+    function mostrarMensaje(id, texto, esError) {
+        const elemento = document.getElementById(id);
+        elemento.textContent = texto;
+        elemento.className = esError ? "error" : "ok";
+    }
+
+    async function login() {
+        const datos = {
+            email: document.getElementById("email").value,
+            password: document.getElementById("password").value
+        };
+
+        const respuesta = await fetch(API + "/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(datos)
+        });
+
+        if (respuesta.ok) {
+            const json = await respuesta.json();
+            token = json.token;
+            localStorage.setItem("token", token);
+            mostrarMensaje("loginMensaje", "Login correcto. Rol: " + json.rol, false);
+        } else {
+            mostrarMensaje("loginMensaje", "Error en login", true);
+        }
+    }
+
+    function logout() {
+        token = "";
+        localStorage.removeItem("token");
+        mostrarMensaje("loginMensaje", "Sesión cerrada", false);
+    }
+
+    async function registrar() {
+        const datos = {
+            nombre: document.getElementById("regNombre").value,
+            email: document.getElementById("regEmail").value,
+            password: document.getElementById("regPassword").value,
+            telefono: document.getElementById("regTelefono").value,
+            direccion: document.getElementById("regDireccion").value,
+            rol: document.getElementById("regRol").value
+        };
+
+        const respuesta = await fetch(API + "/auth/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(datos)
+        });
+
+        mostrarMensaje("registroMensaje", respuesta.ok ? "Usuario registrado" : "Error al registrar", !respuesta.ok);
+    }
+
+    async function crearProducto() {
+        const producto = {
+            nombre: document.getElementById("nombreProducto").value,
+            descripcion: document.getElementById("descripcionProducto").value,
+            precio: Number(document.getElementById("precioProducto").value),
+            stock: Number(document.getElementById("stockProducto").value),
+            categoria: document.getElementById("categoriaProducto").value
+        };
+
+        const respuesta = await fetch(API + "/products", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": token
+            },
+            body: JSON.stringify(producto)
+        });
+
+        mostrarMensaje("productoMensaje", respuesta.ok ? "Producto creado" : "Error: inicia sesión como ADMIN", !respuesta.ok);
+        cargarProductos();
+    }
+
+    async function cargarProductos() {
+        const params = new URLSearchParams();
+
+        const categoria = document.getElementById("filtroCategoria").value;
+        const minPrecio = document.getElementById("filtroMinPrecio").value;
+        const maxPrecio = document.getElementById("filtroMaxPrecio").value;
+        const search = document.getElementById("filtroSearch").value;
+        const enStock = document.getElementById("filtroStock").value;
+        const ordenarPor = document.getElementById("ordenarPor").value;
+        const direccion = document.getElementById("direccion").value;
+
+        if (categoria) params.append("categoria", categoria);
+        if (minPrecio) params.append("minPrecio", minPrecio);
+        if (maxPrecio) params.append("maxPrecio", maxPrecio);
+        if (search) params.append("search", search);
+        if (enStock) params.append("enStock", enStock);
+        if (ordenarPor) params.append("ordenarPor", ordenarPor);
+        if (direccion) params.append("direccion", direccion);
+
+        const respuesta = await fetch(API + "/products?" + params.toString());
+        const productos = await respuesta.json();
+
+        const tabla = document.getElementById("tablaProductos");
+        tabla.innerHTML = "";
+
+        productos.forEach(p => {
+            tabla.innerHTML += `
+                <tr>
+                    <td>${p.id}</td>
+                    <td>${p.nombre}</td>
+                    <td>${p.descripcion}</td>
+                    <td>${p.precio}</td>
+                    <td>${p.stock}</td>
+                    <td>${p.categoria}</td>
+                    <td><button onclick="eliminarProducto(${p.id})">Eliminar</button></td>
+                </tr>
+            `;
+        });
+    }
+
+    async function eliminarProducto(id) {
+        const respuesta = await fetch(API + "/products/" + id, {
+            method: "DELETE",
+            headers: { "Authorization": token }
+        });
+
+        if (!respuesta.ok) {
+            alert("Solo ADMIN puede eliminar productos");
+        }
+
+        cargarProductos();
+    }
+
+    cargarProductos();
+</script>
+</body>
+</html>
